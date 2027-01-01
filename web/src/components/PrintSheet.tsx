@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { BatchItem, Bed } from "../services/batchStore";
 import type { LabelFormat } from "../services/export";
+import { storageNote } from "../services/host";
 import { packPlates } from "../services/platePacking";
 import { PlateView } from "./PlateView";
 
@@ -51,9 +52,12 @@ export function PrintSheet({ items, onChange, bed, onBedChange, onExportPlates, 
       <div className="section-head">
         <h2>Print sheet</h2>
         {items.length > 0 ? (
-          <button type="button" className="text-button" onClick={() => onChange([])}>
-            Clear the sheet
-          </button>
+          <>
+            <p>{storageNote()}</p>
+            <button type="button" className="text-button" onClick={() => onChange([])}>
+              Clear the sheet
+            </button>
+          </>
         ) : (
           <p>Add labels to print them all in one go. They are arranged on your print bed here.</p>
         )}

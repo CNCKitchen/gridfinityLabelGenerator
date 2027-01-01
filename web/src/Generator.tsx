@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { LabelForm } from "./components/LabelForm";
 import { PredefinedSelector } from "./components/PredefinedSelector";
 import { PrintSheet } from "./components/PrintSheet";
@@ -20,8 +20,14 @@ export function Generator() {
   const [bed, setBed] = useState(loadBed);
   const [added, setAdded] = useState("");
 
-  useEffect(() => saveBatch(batch), [batch]);
-  useEffect(() => saveBed(bed), [bed]);
+  // Nothing is stored before the visitor changes something
+  const loaded = useRef({ batch, bed });
+  useEffect(() => {
+    if (batch !== loaded.current.batch) saveBatch(batch);
+  }, [batch]);
+  useEffect(() => {
+    if (bed !== loaded.current.bed) saveBed(bed);
+  }, [bed]);
   useEffect(() => {
     if (!added) return;
     const timer = setTimeout(() => setAdded(""), 4000);

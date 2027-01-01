@@ -1,5 +1,5 @@
 import type { LabelInput } from "../types/label";
-import { readStored, writeStored } from "./host";
+import { readStored, removeStored, writeStored } from "./host";
 
 export interface BatchItem {
   key: string;
@@ -28,7 +28,8 @@ export const loadBatch = (): BatchItem[] =>
       v.every((i) => typeof i?.key === "string" && i.count > 0 && typeof i.label?.line1 === "string" && typeof i.label?.line2 === "string"),
     []
   );
-export const saveBatch = (items: BatchItem[]): void => void writeStored(ITEMS_KEY, items);
+export const saveBatch = (items: BatchItem[]): void =>
+  items.length > 0 ? void writeStored(ITEMS_KEY, items) : removeStored(ITEMS_KEY);
 
 export const loadBed = (): Bed => load<Bed>(BED_KEY, (v) => v?.width > 0 && v?.depth > 0, { width: 256, depth: 256 });
 export const saveBed = (bed: Bed): void => void writeStored(BED_KEY, bed);

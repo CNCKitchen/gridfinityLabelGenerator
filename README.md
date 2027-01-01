@@ -87,7 +87,7 @@ import { mount } from "/path/to/embed/app.js";
 const unmount = mount(element, { base: "/path/to/embed/", remember: false });
 ```
 
-With `remember: true` the print sheet and imported icons are kept in `localStorage`. The embedded generator takes its colours and fonts from CSS variables of the page (see the top of `src/shell.css`).
+With `remember: true` the print sheet and imported icons are kept in `localStorage` for 90 days, written only after the visitor adds or changes something. The embedded generator takes its colours and fonts from CSS variables of the page (see the top of `src/shell.css`).
 
 ## License
 

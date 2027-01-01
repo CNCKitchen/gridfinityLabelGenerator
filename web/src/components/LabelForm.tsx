@@ -1,322 +1,263 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CustomIconMeta, ImageAsset, LabelInput, TextFormat } from "../types/label";
-
+import type { LabelFormat } from "../services/export";
+import { iconNameFromFile, loadCustomIcons, saveCustomIcons } from "../services/iconStore";
+import { CLIPART_IMAGES, resolveImage, SCREW_IMAGES, SHANK_IMAGES } from "../services/imageRegistry";
+import { DEFAULT_TEXT_FORMAT } from "../services/labelLayout";
+import type { ImageAsset, LabelInput, TextFormat } from "../types/label";
+import { IconGallery } from "./IconGallery";
 import { TextFormatControls } from "./TextFormatControls";
-import { buildCustomIcon, loadCustomIcons, removeCustomIcon, saveCustomIcons } from "../services/iconStore";
-import { DEFAULT_TEXT_FORMAT, resolveLineBoxes } from "../services/geometry";
-import { ensureTextFont, layoutComposed, maxFittingSizeComposed, parseLineTemplate, type LineToken } from "../services/textMetrics";
-import { BUILTIN_IMAGES, CLIPART_IMAGES, SCREW_IMAGES } from "../services/imageRegistry";
+import { useLabelGraphics } from "./useLabelGraphics";
 
-/** Height (mm) of the large left icon/symbol row — must match the preview. */
-const SYMBOL_ICON_H = 9.5;
+type Target = "symbol" | "line1" | "line2";
 
-const LINE1_DEFAULT = "M3 ${Cylinder Head}";
-const LINE2_DEFAULT = "x6   x8   x10";
-const SYMBOL_DEFAULT = "${Hex}";
+const TARGETS: { id: Target; label: string }[] = [
+  { id: "symbol", label: "Symbol" },
+  { id: "line1", label: "Line 1" },
+  { id: "line2", label: "Line 2" },
+];
 
-// '×' (U+00D7) is not supported by the STL font. Normalise any typed/pasted
-// multiplication sign to a plain lowercase 'x' at the input boundary.
-const sanitizeLabelText = (s: string): string => s.replace(/[\u00d7]/g, "x");
+// Screws that have a variant with a partially unthreaded shank
+const SHANK_VARIANTS = new Map(SHANK_IMAGES.map((i) => [i.id.replace(/-shank$/, ""), i]));
 
-// Template refs are resolved in titles/filenames to their plain name.
-const templateToPlain = (s: string): string =>
-  sanitizeLabelText(s).replace(/\$\{([^}]*)\}/g, "$1").replace(/\s+/g, " ").trim();
-
-/**
- * Data URL of an icon cropped to its content viewBox, so an <img> with
- * object-fit:contain shows just the drawing (no giant A4 canvas overflowing).
- */
-function iconThumbSrc(a: ImageAsset): string {
-  const vb = a.viewBox || "0 0 100 100";
-  const svg = a.svg.replace(/(<svg[^>]*\bviewBox=")[^"]*"/, `$1${vb}"`);
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
-
-/** Best-effort clipboard copy with a textarea fallback for older browsers. */
-async function copyText(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return;
-  } catch {
-    /* fall through */
-  }
-  const ta = document.createElement("textarea");
-  ta.value = text;
-  ta.style.position = "fixed";
-  ta.style.opacity = "0";
-  document.body.appendChild(ta);
-  ta.select();
-  try {
-    document.execCommand("copy");
-  } catch {
-    /* ignore */
-  }
-  document.body.removeChild(ta);
-}
-
-/** Largest manual size that still fits the composed line box (measured, = STL auto). */
-function useFitMax(tokens: LineToken[], box: { w: number; h: number }, registry: ImageAsset[]): number | null {
-  const [fit, setFit] = useState<number | null>(null);
-  useEffect(() => {
-    let alive = true;
-    if (tokens.length === 0) {
-      setFit(null);
-      return;
-    }
-    const w = box.w;
-    const h = box.h;
-    (async () => {
-      let v: number;
-      try {
-        v = await maxFittingSizeComposed(tokens, w, h, registry);
-      } catch {
-        const chars = tokens.reduce((n, t) => n + (t.type === "text" ? t.text.length : 8), 0) || 1;
-        v = Math.max(1.2, Math.min(h, (w * 1.7) / chars));
-      }
-      if (alive) setFit(v);
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [tokens, box.w, box.h, registry]);
-  return fit;
-}
+const toPlainText = (s: string) => s.replace(/\$\{([^}]*)\}/g, "$1");
 
 interface LabelFormProps {
-  onGenerate: (input: LabelInput) => Promise<void>;
+  onGenerate: (input: LabelInput, format: LabelFormat) => Promise<void>;
+  onAddToBatch: (input: LabelInput) => void;
   onPreviewChange?: (label: LabelInput) => void;
   isActive?: boolean;
   onActivate?: () => void;
 }
 
-export function LabelForm({ onGenerate, onPreviewChange, isActive, onActivate }: LabelFormProps) {
-  const [symbol, setSymbol] = useState(SYMBOL_DEFAULT);
-  const [line1, setLine1] = useState(LINE1_DEFAULT);
-  const [line2, setLine2] = useState(LINE2_DEFAULT);
-  const [labelWidth, setLabelWidth] = useState<1 | 2 | 3>(1);
-  const [line2Enabled, setLine2Enabled] = useState(true);
+export function LabelForm({ onGenerate, onAddToBatch, onPreviewChange, isActive, onActivate }: LabelFormProps) {
+  const [line1, setLine1] = useState("M3x10");
+  const [line2, setLine2] = useState("Screw");
   const [line1Format, setLine1Format] = useState<TextFormat>(DEFAULT_TEXT_FORMAT);
   const [line2Format, setLine2Format] = useState<TextFormat>(DEFAULT_TEXT_FORMAT);
-  const [customIcons, setCustomIcons] = useState<CustomIconMeta[]>(() => loadCustomIcons());
+  const [symbols, setSymbols] = useState<string[]>(["Torx"]);
+  const [severalSymbols, setSeveralSymbols] = useState(false);
+  const [labelWidth, setLabelWidth] = useState<1 | 2 | 3>(1);
+  const [target, setTarget] = useState<Target>("symbol");
+  const [unthreadedShank, setUnthreadedShank] = useState(false);
+  const [customIcons, setCustomIcons] = useState(loadCustomIcons);
   const [importError, setImportError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [copiedHint, setCopiedHint] = useState<string | null>(null);
-  const [fontReady, setFontReady] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const copyTimer = useRef<number | null>(null);
+  const line1Ref = useRef<HTMLInputElement>(null);
+  const line2Ref = useRef<HTMLInputElement>(null);
 
-  // Font-readiness lifts the helped icon-row width from measured text metrics,
-  // so the Symbol row is laid out against real glyph widths, not pre-load guesses.
-  useEffect(() => {
-    let alive = true;
-    void ensureTextFont().then(() => { if (alive) setFontReady(true); });
-    return () => { alive = false; };
-  }, []);
-
-  // Custom icons are persisted (to localStorage) directly at the two mutation
-  // points — import and remove — rather than via a mount effect, which keeps the
-  // stored data in sync without the StrictMode first-render dance.
-  useEffect(() => () => { if (copyTimer.current) window.clearTimeout(copyTimer.current); }, []);
-
-  // Registry of every embeddable image: imported icons first (so a same-named
-  // user icon shadows a built-in), then all built-ins. Stable across renders.
-  const registry = useMemo<ImageAsset[]>(
-    () => [...customIcons.map((c) => ({ id: c.id, name: c.name, svg: c.svg, viewBox: c.viewBox })), ...BUILTIN_IMAGES],
-    [customIcons]
-  );
-  // Everything shown in the clipboard gallery.
-  const gallery = useMemo<ImageAsset[]>(
-    () => [
-      ...CLIPART_IMAGES,
-      ...SCREW_IMAGES,
-      ...customIcons.map((c) => ({ id: c.id, name: c.name, svg: c.svg, viewBox: c.viewBox })),
-    ],
-    [customIcons]
-  );
-
-  // Effective boxes + measured manual-size caps for the text lines. The left
-  // icon-row width (from the Symbol template) shifts the text boxes.
-  const symbolTokens = useMemo(() => parseLineTemplate(symbol), [symbol]);
-  const hasSymbol = symbol.trim().length > 0;
-  const iconRowWidth = useMemo(
-    () => (hasSymbol ? layoutComposed(symbolTokens, SYMBOL_ICON_H, registry).totalWidth : 0),
-    [symbolTokens, hasSymbol, registry, fontReady]
-  );
-  const hasLine1 = line1.trim().length > 0;
-  const hasLine2 = line2Enabled && (line2.trim().length > 0);
-  const fitBoxes = resolveLineBoxes(labelWidth, iconRowWidth, hasLine1, hasLine2);
-  const line1Tokens = useMemo(() => parseLineTemplate(line1), [line1]);
-  const line2Tokens = useMemo(() => parseLineTemplate(line2), [line2]);
-  const line1Max = useFitMax(line1Tokens, fitBoxes.line1, registry);
-  const line2Max = useFitMax(line2Tokens, fitBoxes.line2, registry);
-
-  function buildLabel(): LabelInput {
-    const line1Out = sanitizeLabelText(line1);
-    const line2Out = sanitizeLabelText(line2);
-    const on = line2Enabled;
-    const formats = {
-      line1Format: { ...line1Format },
-      line2Format: { ...line2Format },
-    };
-    const title = templateToPlain(on ? [line1Out, line2Out].filter(Boolean).join(" ") : line1Out);
+  const label = useMemo<LabelInput>(() => {
+    const inline = [...`${line1} ${line2}`.matchAll(/\$\{([^}]*)\}/g)].map((m) => m[1]);
+    const used = new Set([...symbols, ...inline].flatMap((name) => resolveImage(name, customIcons) ?? []));
     return {
-      title,
-      line1: line1Out,
-      line2: on ? line2Out : "",
-      iconSvg: "",
-      symbol: sanitizeLabelText(symbol),
+      title: toPlainText([line1, line2].filter(Boolean).join(" ")),
+      line1,
+      line2,
+      line1Format,
+      line2Format,
+      symbols,
       labelWidth,
-      line2Enabled: on,
-      icons: registry,
-      ...formats,
+      icons: [...used],
     };
-  }
+  }, [line1, line2, line1Format, line2Format, symbols, labelWidth, customIcons]);
+  const { graphics } = useLabelGraphics(label);
 
   // Emit preview on every change, and once on mount
-  useEffect(() => {
-    if (!onPreviewChange) return;
-    onPreviewChange(buildLabel());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [symbol, line1, line2, labelWidth, line2Enabled, line1Format, line2Format, customIcons, onPreviewChange]);
+  useEffect(() => onPreviewChange?.(label), [label, onPreviewChange]);
 
   const handleFocusEnter = (e: React.FocusEvent<HTMLFormElement>) => {
-    if (onPreviewChange && !e.currentTarget.contains(e.relatedTarget as Node)) {
-      onPreviewChange(buildLabel());
-    }
+    if (!e.currentTarget.contains(e.relatedTarget as Node)) onPreviewChange?.(label);
   };
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const generate = async (format: LabelFormat) => {
     setLoading(true);
     try {
-      await onGenerate(buildLabel());
+      await onGenerate(label, format);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleImportIcon = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    setImportError("");
-    try {
-      const text = await file.text();
-      if (!/<\s*svg[\s>]/i.test(text)) {
-        setImportError("Only SVG files are supported.");
-        return;
-      }
-      const name = file.name.replace(/\.svg$/i, "").replace(/[_-]+/g, " ");
-      const meta = buildCustomIcon(text, name);
-      const next = [...customIcons, meta];
-      setCustomIcons(next);
-      if (!saveCustomIcons(next)) setImportError("Could not save the icon to this browser.");
-    } catch (err) {
-      // surface the specific markup error; everything else here is a read/parse issue
-      setImportError(err instanceof Error && err.message === "Invalid SVG markup"
-        ? "Invalid SVG markup."
-        : "Could not read the SVG file.");
+  // Every button that uses the label goes through the form's validation
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const action = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value;
+    if (action === "batch") onAddToBatch(label);
+    else void generate(action === "png" ? "png" : "stl");
+  };
+
+  const handlePick = ({ name }: ImageAsset) => {
+    if (target === "symbol") {
+      setSymbols((cur) => {
+        if (cur.includes(name)) return cur.filter((s) => s !== name);
+        return severalSymbols ? [...cur, name] : [name];
+      });
+      return;
     }
+    // Insert where the cursor was last in that line
+    const [input, value, setValue] =
+      target === "line1" ? [line1Ref.current, line1, setLine1] : [line2Ref.current, line2, setLine2];
+    const at = input?.selectionStart ?? value.length;
+    const end = input?.selectionEnd ?? at;
+    const before = value.slice(0, at);
+    const inserted = `${before && !before.endsWith(" ") ? " " : ""}\${${name}}`;
+    setValue(before + inserted + value.slice(end));
+    requestAnimationFrame(() => {
+      input?.focus();
+      input?.setSelectionRange(at + inserted.length, at + inserted.length);
+    });
   };
 
-  const handleRemoveIcon = (id: string) => {
-    const next = removeCustomIcon(customIcons, id);
+  const updateCustomIcons = (next: ImageAsset[]) => {
     setCustomIcons(next);
-    if (!saveCustomIcons(next)) setImportError("Could not save changes to this browser.");
+    setImportError(saveCustomIcons(next) ? "" : "Your browser did not save the icons; they are gone after a reload.");
   };
 
-  const handleCopyIcon = (name: string) => {
-    const token = `\${${name}}`;
-    void copyText(token);
-    setCopiedHint(`Copied to clipboard...`);
-    if (copyTimer.current) window.clearTimeout(copyTimer.current);
-    copyTimer.current = window.setTimeout(() => setCopiedHint(null), 1500);
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (files.length === 0) return;
+    const next = [...customIcons];
+    const errors: string[] = [];
+    try {
+      const { convertSvg } = await import("../services/iconImport");
+      for (const file of files) {
+        try {
+          const id = `custom-${Date.now()}-${next.length}`;
+          next.push({ id, name: iconNameFromFile(file.name, next), ...convertSvg(await file.text()) });
+        } catch (err) {
+          errors.push(`${file.name}: ${err instanceof Error ? err.message : "could not be read."}`);
+        }
+      }
+    } catch {
+      errors.push("The importer could not be loaded. Please try again.");
+    }
+    if (next.length > customIcons.length) updateCustomIcons(next);
+    if (errors.length) setImportError(errors.join(" "));
   };
+
+  const handleRemoveIcon = ({ id, name }: ImageAsset) => {
+    updateCustomIcons(customIcons.filter((i) => i.id !== id));
+    setSymbols((cur) => cur.filter((s) => s !== name));
+  };
+
+  const screws = unthreadedShank ? SCREW_IMAGES.map((i) => SHANK_VARIANTS.get(i.id) ?? i) : SCREW_IMAGES;
+  const selected = target === "symbol" ? symbols : [];
 
   return (
-    <form className={`panel${isActive ? " panel-active" : ""}`} onSubmit={handleSubmit} onFocus={handleFocusEnter} onPointerDown={() => onActivate?.()}>
+    <form
+      className={`panel${isActive ? " panel-active" : ""}`}
+      onSubmit={handleSubmit}
+      onFocus={handleFocusEnter}
+      onPointerDown={() => onActivate?.()}
+    >
       <h2>Create Your Own Label</h2>
-      <p className="insert-hint">
-        Insert Icons using their name in the text fields: <code>$&#123;icon name&#125;</code>
-      </p>
-
-      <label>
-        Symbol
-        <input value={symbol} onChange={(e) => setSymbol(sanitizeLabelText(e.target.value))} placeholder='${Hex}' />
-      </label>
-
       <label>
         Line 1
-        <input value={line1} onChange={(e) => setLine1(sanitizeLabelText(e.target.value))} required />
+        <input ref={line1Ref} value={line1} onChange={(e) => setLine1(e.target.value)} required />
       </label>
-      <TextFormatControls label="Line 1 format" format={line1Format} onChange={setLine1Format} maxSize={line1Max ?? undefined} />
+      <TextFormatControls
+        label="Line 1 size & alignment"
+        format={line1Format}
+        onChange={setLine1Format}
+        maxSize={graphics?.maxFontSize.line1}
+      />
+      <label>
+        Line 2
+        <input ref={line2Ref} value={line2} onChange={(e) => setLine2(e.target.value)} />
+      </label>
+      <TextFormatControls
+        label="Line 2 size & alignment"
+        format={line2Format}
+        onChange={setLine2Format}
+        maxSize={graphics?.maxFontSize.line2}
+      />
 
-      <div className="line2-field">
-        <div className="line2-label-row">
-          <label className="inline-check">
-            <input
-              type="checkbox"
-              checked={line2Enabled}
-              onChange={(e) => setLine2Enabled(e.target.checked)}
-            />
-            <span>Use line 2</span>
-          </label>
-        </div>
-        {line2Enabled && (
-          <>
-            <input value={line2} onChange={(e) => setLine2(sanitizeLabelText(e.target.value))} />
-            <TextFormatControls label="Line 2 format" format={line2Format} onChange={setLine2Format} maxSize={line2Max ?? undefined} />
-          </>
-        )}
-      </div>
+      {graphics?.warnings.map((w) => (
+        <p key={w} className="label-warning" role="status">
+          ⚠️ {w}
+        </p>
+      ))}
 
       <div className="symbol-section">
-        <span>Icons</span>
-        <div className="symbol-picker">
-          {gallery.map((a) => (
-            <div key={`${a.id}:${a.name}`} className="symbol-item">
+        <div className="field-row">
+          <span>Use icons for</span>
+          <div className="mode-toggle">
+            {TARGETS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={target === t.id ? "active" : ""}
+                aria-pressed={target === t.id}
+                onClick={() => setTarget(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {target === "symbol" ? (
+          <label className="list-item">
+            <input
+              type="checkbox"
+              checked={severalSymbols}
+              onChange={(e) => {
+                setSeveralSymbols(e.target.checked);
+                if (!e.target.checked) setSymbols((cur) => cur.slice(0, 1));
+              }}
+            />
+            <span>Combine several symbols</span>
+          </label>
+        ) : (
+          <p className="hint">
+            Click an icon to insert it at the cursor. In the text it appears as <code>{"${Name}"}</code>.
+          </p>
+        )}
+
+        <IconGallery title="Symbols" images={CLIPART_IMAGES} selected={selected} onPick={handlePick}>
+          {target === "symbol" ? (
+            <div className="symbol-cell">
               <button
                 type="button"
-                className="symbol-select"
-                onClick={() => handleCopyIcon(a.name)}
-                title={`Copy \${${a.name}} to clipboard`}
+                className={`symbol-item${symbols.length === 0 ? " selected" : ""}`}
+                aria-pressed={symbols.length === 0}
+                onClick={() => setSymbols([])}
+                title="No symbol — text uses the full label width"
               >
-                <span className="sym-thumb">
-                  <img src={iconThumbSrc(a)} alt={a.name} loading="lazy" />
-                </span>
-                <span className="symbol-name">{a.name}</span>
+                <svg viewBox="0 0 40 40" width="40" height="40">
+                  <circle cx="20" cy="20" r="13" fill="none" stroke="#94a3b8" strokeWidth="3" />
+                  <line x1="10.8" y1="29.2" x2="29.2" y2="10.8" stroke="#94a3b8" strokeWidth="3" />
+                </svg>
+                <span>None</span>
               </button>
-              {a.id.startsWith("custom-") && (
-                <button
-                  type="button"
-                  className="symbol-remove"
-                  onClick={() => handleRemoveIcon(a.id)}
-                  title="Remove icon from this browser"
-                >
-                  &times;
-                </button>
-              )}
             </div>
-          ))}
-        </div>
-        <div className="import-row">
-          <button type="button" className="import-btn" onClick={() => fileRef.current?.click()}>
-            + Import SVG
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".svg,image/svg+xml"
-            style={{ display: "none" }}
-            onChange={handleImportIcon}
+          ) : null}
+        </IconGallery>
+        <IconGallery title="Side views" images={screws} selected={selected} onPick={handlePick} />
+        <label className="list-item">
+          <input type="checkbox" checked={unthreadedShank} onChange={(e) => setUnthreadedShank(e.target.checked)} />
+          <span>Partially unthreaded shank</span>
+        </label>
+        {customIcons.length > 0 ? (
+          <IconGallery
+            title="Your icons"
+            images={customIcons}
+            selected={selected}
+            onPick={handlePick}
+            onRemove={handleRemoveIcon}
           />
-          <span className="import-hint">Stored in this browser (localStorage)</span>
+        ) : null}
+        <div className="field-row">
+          <button type="button" className="secondary" onClick={() => fileRef.current?.click()}>
+            Import SVG icons
+          </button>
+          <span className="hint">Stored only in this browser</span>
+          <input ref={fileRef} type="file" accept=".svg,image/svg+xml" multiple hidden onChange={handleImport} />
         </div>
-        {importError ? <span className="error msg-inline">{importError}</span> : null}
-        {copiedHint ? <span className="copied-hint">{copiedHint}</span> : null}
+        {importError ? <p className="error hint">{importError}</p> : null}
       </div>
 
-      <div className="width-selector">
+      <div className="field-row">
         <span>Label Width</span>
         <div className="mode-toggle">
           {([1, 2, 3] as const).map((w) => (
@@ -324,6 +265,7 @@ export function LabelForm({ onGenerate, onPreviewChange, isActive, onActivate }:
               key={w}
               type="button"
               className={labelWidth === w ? "active" : ""}
+              aria-pressed={labelWidth === w}
               onClick={() => setLabelWidth(w)}
               title={`${w}×  (${(37.8 + (w - 1) * 42).toFixed(1)} mm)`}
             >
@@ -332,9 +274,17 @@ export function LabelForm({ onGenerate, onPreviewChange, isActive, onActivate }:
           ))}
         </div>
       </div>
-      <button type="submit" disabled={loading}>
+      <button type="submit" value="stl" disabled={loading}>
         {loading ? "Generating..." : "Download STL"}
       </button>
+      <div className="button-row">
+        <button type="submit" value="png" className="secondary" disabled={loading} title="For label printers, e.g. 12 mm tape">
+          Download PNG
+        </button>
+        <button type="submit" value="batch" className="secondary">
+          Add to batch
+        </button>
+      </div>
     </form>
   );
 }

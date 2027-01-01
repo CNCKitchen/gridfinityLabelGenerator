@@ -10,20 +10,24 @@ The generator composites a base label STL with embossed text and clipart icons, 
 
 Each label consists of:
 
-- **Icon** (left side): one of 10 clipart symbols (hex, nut, nylock, washer, large washer, lock washer, insert, torx, phillips, slot)
-- **Line 1** (top right): text, auto-sized to fill the available box
-- **Line 2** (bottom right): text, or one of 10 technical screw-profile images (button head, countersunk, cylinder head, grub screw, hex head, low head, pan head, and self-tapping variants)
+- **Symbol** (left side): one or more icons — drives, nuts, washers, bolts, or your own imported SVG
+- **Line 1** and **Line 2**: text, auto-sized to fill the available space or set to a fixed size and alignment. Icons such as screw side views can be placed anywhere in the text; they appear there as `${Name}`
 - **Emboss depth**: 0.4 mm — matches a single layer at 0.4 mm layer height, ideal for colour-change printing
 
 ## Modes
 
 ### Custom label
-Enter your own text and pick an icon. Exports a single `.stl`.
+Enter your own text and pick icons. Exports an `.stl` for printing, or a true-size black-on-white `.png` for label printers (the 11.5 mm height suits 12 mm tape).
+
+Your own SVG icons can be imported. Outlines are converted to solid shapes, white areas become cut-outs, and the icons are stored only in your browser.
 
 ### Predefined labels
 Select from a curated catalogue of CNC Kitchen fasteners and inserts. Exporting one label gives an `.stl`; exporting multiple gives a `.zip` with one file per label.
 
-**Categories:**
+### Batch
+Collect custom and predefined labels with "Add to batch", set the number of copies and your print bed, and download them arranged on as few plates as needed. The batch can also be exported as separate STL or PNG files.
+
+**Predefined categories:**
 
 - **Heat inserts** — metric (M2–M10) and imperial (#2-56–3/8″-16), various lengths
 - **Socket head cap screws** — M1.6–M5, lengths from 3–45 mm, each labelled with its Torx drive size (TX5–TX25)
@@ -42,12 +46,10 @@ Select from a curated catalogue of CNC Kitchen fasteners and inserts. Exporting 
 
 STL generation runs entirely in the browser using [Three.js](https://threejs.org/):
 
-1. Loads `GridfinityBinLabel.stl` as the base geometry
-2. Parses SVG clipart with `SVGLoader`, extrudes to 3D and scales it into the icon box
-3. Generates font glyphs from `helvetiker_bold.typeface.json` using a custom tracking function (tighter letter spacing so the auto-sizer chooses a larger font size, keeping strokes thicker and more slicer-friendly)
-4. Extrudes all text and icon shapes to 0.4 mm depth and positions them on the label surface
-5. For 2× or 3× wide labels, widens the base geometry and centres the content accordingly
-6. Exports the combined mesh as a binary STL via `STLExporter`
+1. `labelLayout.ts` turns a label into polygons: glyph outlines and SVG icons, sized and placed in mm. The preview, the STL and the PNG all draw these same polygons, so what you see is what you print
+2. Text uses `helvetiker_bold.typeface.json` with tighter letter spacing, so the auto-sizer chooses a larger font size and strokes stay thicker and more slicer-friendly. `label_font_ext.typeface.json` adds accents, fractions and symbols; `scripts/build-font-ext.py` generates it
+3. `labelGenerator.ts` extrudes the polygons to 0.4 mm and adds them to the base geometry from `GridfinityBinLabel.stl`, which it widens for 2× and 3× labels
+4. `platePacking.ts` arranges batches on the print bed
 
 ## Project structure
 
@@ -80,3 +82,5 @@ Output goes to `web/dist/`. The `base: "./"` setting in `vite.config.ts` ensures
 This project is licensed under the [MIT License](LICENSE).
 
 The base label geometry (`GridfinityBinLabel.stl`) is derived from [pred's parametric Gridfinity bin](https://www.printables.com/model/592545-gridfinity-bin-with-printable-label-by-pred-parame) on Printables, which carries its own license terms.
+
+The label font is Helvetiker Bold (Copyright (c) Magenta ltd, 2004). Additional glyphs come from [Arimo](https://github.com/googlefonts/Arimo), licensed under the [SIL Open Font License 1.1](web/public/ARIMO-OFL.txt).

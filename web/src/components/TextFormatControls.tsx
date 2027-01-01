@@ -1,144 +1,119 @@
 import { useEffect, useState } from "react";
-import type { HAlign, TextFormat, VAlign } from "../types/label";
+import type { TextFormat } from "../types/label";
 
-const H_OPTS: { v: HAlign; icon: string; title: string }[] = [
-  { v: "left", icon: "⯇", title: "Align left" },
-  { v: "center", icon: "❖", title: "Align center" },
-  { v: "right", icon: "⯈", title: "Align right" },
-];
+const H_OPTIONS = [
+  { value: "left", label: "Left" },
+  { value: "center", label: "Center" },
+  { value: "right", label: "Right" },
+] as const;
 
-const V_OPTS: { v: VAlign; icon: string; title: string }[] = [
-  { v: "top", icon: "▲", title: "Align top" },
-  { v: "center", icon: "◼", title: "Align middle" },
-  { v: "bottom", icon: "▼", title: "Align bottom" },
-];
+const V_OPTIONS = [
+  { value: "top", label: "Top" },
+  { value: "center", label: "Middle" },
+  { value: "bottom", label: "Bottom" },
+] as const;
 
-/** Round to one decimal place so input values like 12.200000000000003 show as 12.2. */
-const round1 = (n: number) => Math.round(n * 10) / 10;
+const MIN_SIZE = 1.2;
 
-const SIZE_MIN = 1.2;
-const SIZE_FALLBACK_MAX = 20;
+interface AlignToggleProps<T extends string> {
+  name: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}
+
+function AlignToggle<T extends string>({ name, options, value, onChange }: AlignToggleProps<T>) {
+  return (
+    <div className="mode-toggle" role="group" aria-label={name}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          className={value === o.value ? "active" : ""}
+          aria-pressed={value === o.value}
+          onClick={() => onChange(o.value)}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 interface TextFormatControlsProps {
   label: string;
   format: TextFormat;
-  onChange: (f: TextFormat) => void;
-  /** Upper bound for the manual size (the largest size that fits the line's box). */
-  maxSize?: number;
+  onChange: (format: TextFormat) => void;
+  /** Largest size (mm) that fits the line. */
+  maxSize?: number | null;
 }
 
-/**
- * Per-line text formatting: auto-size toggle + manual size, and a 3×3
- * horizontal/vertical alignment grid. "Auto" sizing (default) picks the largest
- * size that fits the box; the manual field is clamped to the box on blur.
- *
- * While the user is typing, no clamping happens (so a value like "10" can be
- * entered without a premature min/max snap) — the field only clamps and rounds
- * once the input loses focus. The stepper arrows round natively via `step`.
- */
 export function TextFormatControls({ label, format, onChange, maxSize }: TextFormatControlsProps) {
-  const upper = maxSize && maxSize > SIZE_MIN ? round1(maxSize) : SIZE_FALLBACK_MAX;
-  const [focused, setFocused] = useState(false);
-  const [draft, setDraft] = useState(format.fontSize != null ? round1(format.fontSize).toString() : "");
+  // While typing, the field may hold something that isn't a usable size yet
+  const [draft, setDraft] = useState("");
+  useEffect(() => setDraft(format.fontSize?.toFixed(1) ?? ""), [format.fontSize]);
 
-  // Mirror the committed format back into the field whenever not editing, so
-  // external changes (auto toggle, reset, stepper commits) are reflected.
-  useEffect(() => {
-    if (focused) return;
-    setDraft(format.fontSize != null ? round1(format.fontSize).toString() : "");
-  }, [focused, format.fontSize, format.autoSize]);
+  const commit = () => {
+    const size = Number(draft);
+    if (!draft || !Number.isFinite(size)) {
+      setDraft(format.fontSize?.toFixed(1) ?? "");
+      return;
+    }
+    const fontSize = Math.round(Math.max(MIN_SIZE, Math.min(maxSize ?? size, size)) * 10) / 10;
+    setDraft(fontSize.toFixed(1));
+    onChange({ ...format, fontSize });
+  };
 
   return (
-    <div className="format-controls">
-      <div className="format-title">{label}</div>
-
-      <div className="format-row size-row">
-        <label className="inline-check">
+    <details className="format-controls">
+      <summary>{label}</summary>
+      <div className="field-row">
+        <label className="list-item">
           <input
             type="checkbox"
             checked={format.autoSize}
-            onChange={(e) => onChange({ ...format, autoSize: e.target.checked })}
+            onChange={(e) =>
+              onChange({ ...format, autoSize: e.target.checked, fontSize: e.target.checked ? undefined : (maxSize ?? undefined) })
+            }
           />
-          <span>Auto</span>
+          <span>Automatic size</span>
         </label>
-        <input
-          className="size-input"
-          type="number"
-          min={SIZE_MIN}
-          max={upper}
-          step="0.1"
-          value={draft}
-          disabled={format.autoSize}
-          placeholder="Size"
-          title="Manual font size (mm). Clamped to fit the box."
-          onFocus={() => setFocused(true)}
-          onChange={(e) => {
-            const raw = e.target.value;
-            setDraft(raw);
-            // Only commit live when the value is already a valid, in-range
-            // number (e.g. stepper arrows). Partial or out-of-bounds keystrokes
-            // ("1", "10") are left as a draft until blur.
-            const n = Number(raw);
-            if (raw && Number.isFinite(n) && n >= SIZE_MIN && n <= upper) {
-              onChange({ ...format, fontSize: round1(n) });
-            }
-          }}
-          onBlur={() => {
-            setFocused(false);
-            const raw = draft.trim();
-            if (!raw) {
-              onChange({ ...format, fontSize: undefined });
-              setDraft("");
-              return;
-            }
-            const n = Number(raw);
-            if (!Number.isFinite(n)) {
-              // Invalid input: revert to the last committed value.
-              setDraft(format.fontSize != null ? round1(format.fontSize).toString() : "");
-              return;
-            }
-            const clamped = Math.max(SIZE_MIN, Math.min(upper, n));
-            const rounded = round1(clamped);
-            onChange({ ...format, fontSize: rounded });
-            setDraft(rounded.toString());
-          }}
+        {format.autoSize ? null : (
+          <label className="list-item">
+            <input
+              className="size-input"
+              type="number"
+              min={MIN_SIZE}
+              max={maxSize ?? undefined}
+              step="any"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={commit}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                commit();
+              }}
+              aria-label="Font size in mm"
+            />
+            <span>mm{maxSize ? ` (max. ${maxSize.toFixed(1)})` : ""}</span>
+          </label>
+        )}
+      </div>
+      <div className="field-row">
+        <AlignToggle
+          name="Horizontal alignment"
+          options={H_OPTIONS}
+          value={format.hAlign}
+          onChange={(hAlign) => onChange({ ...format, hAlign })}
+        />
+        <AlignToggle
+          name="Vertical alignment"
+          options={V_OPTIONS}
+          value={format.vAlign}
+          onChange={(vAlign) => onChange({ ...format, vAlign })}
         />
       </div>
-
-      <div className="format-row align-row">
-        <span className="align-axis">H</span>
-        <div className="align-grid" role="group" aria-label="Horizontal alignment">
-          {H_OPTS.map((o) => (
-            <button
-              key={o.v}
-              type="button"
-              className={`align-btn${format.hAlign === o.v ? " active" : ""}`}
-              aria-pressed={format.hAlign === o.v}
-              aria-label={o.title}
-              onClick={() => onChange({ ...format, hAlign: o.v })}
-              title={o.title}
-            >
-              {o.icon}
-            </button>
-          ))}
-        </div>
-        <span className="align-axis">V</span>
-        <div className="align-grid" role="group" aria-label="Vertical alignment">
-          {V_OPTS.map((o) => (
-            <button
-              key={o.v}
-              type="button"
-              className={`align-btn${format.vAlign === o.v ? " active" : ""}`}
-              aria-pressed={format.vAlign === o.v}
-              aria-label={o.title}
-              onClick={() => onChange({ ...format, vAlign: o.v })}
-              title={o.title}
-            >
-              {o.icon}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
+    </details>
   );
 }

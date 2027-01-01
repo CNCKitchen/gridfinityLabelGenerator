@@ -1,35 +1,21 @@
 import { useEffect, useState } from "react";
+import { BatchPanel } from "./components/BatchPanel";
 import { LabelForm } from "./components/LabelForm";
 import { LabelPreview } from "./components/LabelPreview";
 import { PredefinedSelector } from "./components/PredefinedSelector";
-import { downloadBatch, downloadSingle, fetchPredefined } from "./services/api";
+import { addToBatch, loadBatch, loadBed, saveBatch, saveBed } from "./services/batchStore";
+import { fetchPredefined } from "./services/catalog";
 import { saveBlob } from "./services/download";
+import { exportLabels, exportPlates, type ExportFile } from "./services/export";
 import type { LabelInput, PredefinedLabel } from "./types/label";
-
-function slugifyTitle(value: string): string {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "") || "label";
-}
-
-function buildBatchZipFileName(date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  const seconds = String(date.getSeconds()).padStart(2, "0");
-
-  return `${year}${month}${day}-${hours}${minutes}${seconds}_batchExport.zip`;
-}
 
 export function App() {
   const [labels, setLabels] = useState<PredefinedLabel[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [previewLabel, setPreviewLabel] = useState<LabelInput | null>(null);
+  const [batch, setBatch] = useState(loadBatch);
+  const [bed, setBed] = useState(loadBed);
   const [activePanel, setActivePanel] = useState<"custom" | "predefined">("custom");
 
   useEffect(() => {
@@ -46,23 +32,20 @@ export function App() {
     run();
   }, []);
 
-  const handleCustom = async (input: LabelInput) => {
-    setError("");
-    const blob = await downloadSingle(input);
-    saveBlob(blob, `${slugifyTitle(input.title)}.stl`);
-  };
+  useEffect(() => saveBatch(batch), [batch]);
+  useEffect(() => saveBed(bed), [bed]);
 
-  const handleBatch = async (selected: PredefinedLabel[]) => {
+  const download = async (file: Promise<ExportFile>) => {
     setError("");
-    const result = await downloadBatch(selected);
-    if (result.isZip) {
-      saveBlob(result.blob, buildBatchZipFileName());
-      return;
+    try {
+      const { blob, name } = await file;
+      saveBlob(blob, name);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The download failed");
     }
-
-    const single = selected[0];
-    saveBlob(result.blob, `${slugifyTitle(single.title)}.stl`);
   };
+  const addLabels = (added: LabelInput[]) => setBatch((cur) => addToBatch(cur, added));
+  const batchLabels = () => batch.flatMap((i) => Array<LabelInput>(i.count).fill(i.label));
 
   return (
     <main className="app">
@@ -96,15 +79,38 @@ export function App() {
       </div>
 
       {loading ? <p>Loading predefined labels...</p> : null}
-      {error ? <p className="error">{error}</p> : null}
+      {error ? <p className="error" role="alert">{error}</p> : null}
 
       <section className="panel preview-panel">
         <LabelPreview label={previewLabel} />
       </section>
 
       <div className="layout">
-        <LabelForm onGenerate={handleCustom} onPreviewChange={setPreviewLabel} isActive={activePanel === "custom"} onActivate={() => setActivePanel("custom")} />
-        <PredefinedSelector labels={labels} onGenerate={handleBatch} onPreviewChange={setPreviewLabel} isActive={activePanel === "predefined"} onActivate={() => setActivePanel("predefined")} />
+        <LabelForm
+          onGenerate={(label, format) => download(exportLabels([label], format))}
+          onAddToBatch={(label) => addLabels([label])}
+          onPreviewChange={setPreviewLabel}
+          isActive={activePanel === "custom"}
+          onActivate={() => setActivePanel("custom")}
+        />
+        <div className="column">
+          <PredefinedSelector
+            labels={labels}
+            onGenerate={(selected) => download(exportLabels(selected, "stl"))}
+            onAddToBatch={addLabels}
+            onPreviewChange={setPreviewLabel}
+            isActive={activePanel === "predefined"}
+            onActivate={() => setActivePanel("predefined")}
+          />
+          <BatchPanel
+            items={batch}
+            onChange={setBatch}
+            bed={bed}
+            onBedChange={setBed}
+            onExportPlates={() => download(exportPlates(batchLabels(), bed))}
+            onExportLabels={(format) => download(exportLabels(batch.map((i) => i.label), format))}
+          />
+        </div>
       </div>
     </main>
   );

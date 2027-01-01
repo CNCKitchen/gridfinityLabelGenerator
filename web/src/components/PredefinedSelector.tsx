@@ -10,9 +10,7 @@ const M3_PREVIEW_BASE: PredefinedLabel = {
   line1: "M3x10",
   line2: "Screw",
   iconSvg: txSvg,
-  iconViewBox: "541 127 112 112",
   line2Svg: trpLowHeadSvg,
-  line2ViewBox: "28 1042 93 32",
   category: "fasteners",
   size: "M3",
   icon: "tx",
@@ -48,12 +46,13 @@ function IndeterminateCheckbox({
 interface PredefinedSelectorProps {
   labels: PredefinedLabel[];
   onGenerate: (selected: PredefinedLabel[]) => Promise<void>;
+  onAddToBatch: (selected: PredefinedLabel[]) => void;
   onPreviewChange?: (label: PredefinedLabel) => void;
   isActive?: boolean;
   onActivate?: () => void;
 }
 
-export function PredefinedSelector({ labels, onGenerate, onPreviewChange, isActive, onActivate }: PredefinedSelectorProps) {
+export function PredefinedSelector({ labels, onGenerate, onAddToBatch, onPreviewChange, isActive, onActivate }: PredefinedSelectorProps) {
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(false);
@@ -70,14 +69,7 @@ export function PredefinedSelector({ labels, onGenerate, onPreviewChange, isActi
     prevOptions.current = { wrench: useWrenchSize, img: useImageLine2 };
     if (!changed) return;
     if (!onPreviewChange) return;
-    let preview: PredefinedLabel = { ...M3_PREVIEW_BASE };
-    if (useWrenchSize && preview.wrenchSize) {
-      preview = { ...preview, iconText: preview.wrenchSize, iconSvg: "" };
-    }
-    if (!useImageLine2) {
-      preview = { ...preview, line2Svg: undefined };
-    }
-    onPreviewChange(preview);
+    onPreviewChange(applyOptions(M3_PREVIEW_BASE));
   }, [useWrenchSize, useImageLine2, onPreviewChange]);
 
   const anyHasWrenchSize = useMemo(() => labels.some((l) => l.wrenchSize), [labels]);
@@ -155,32 +147,20 @@ export function PredefinedSelector({ labels, onGenerate, onPreviewChange, isActi
   const handleFocusEnter = (e: React.FocusEvent<HTMLElement>) => {
     if (!e.currentTarget.contains(e.relatedTarget as Node)) {
       if (!onPreviewChange) return;
-      let preview: PredefinedLabel = { ...M3_PREVIEW_BASE };
-      if (useWrenchSize && preview.wrenchSize) {
-        preview = { ...preview, iconText: preview.wrenchSize, iconSvg: "" };
-      }
-      if (!useImageLine2) {
-        preview = { ...preview, line2Svg: undefined };
-      }
-      onPreviewChange(preview);
+      onPreviewChange(applyOptions(M3_PREVIEW_BASE));
     }
   };
 
+  const applyOptions = (item: PredefinedLabel): PredefinedLabel => ({
+    ...item,
+    ...(useWrenchSize && item.wrenchSize ? { iconText: item.wrenchSize, iconSvg: "" } : {}),
+    line2Svg: useImageLine2 ? item.line2Svg : undefined,
+  });
+
   const runGenerate = async () => {
-    if (selectedItems.length === 0) return;
     setLoading(true);
     try {
-      const labelsToGenerate = selectedItems.map((item) => {
-        let label: PredefinedLabel = item;
-        if (useWrenchSize && item.wrenchSize) {
-          label = { ...label, iconText: item.wrenchSize, iconSvg: "" };
-        }
-        if (!useImageLine2) {
-          label = { ...label, line2Svg: undefined };
-        }
-        return label;
-      });
-      await onGenerate(labelsToGenerate);
+      await onGenerate(selectedItems.map(applyOptions));
     } finally {
       setLoading(false);
     }
@@ -292,6 +272,13 @@ export function PredefinedSelector({ labels, onGenerate, onPreviewChange, isActi
             : selectedItems.length === 1
               ? "Download STL"
               : `Download ZIP (${selectedItems.length})`}
+      </button>
+      <button
+        className="secondary"
+        disabled={selectedItems.length === 0}
+        onClick={() => onAddToBatch(selectedItems.map(applyOptions))}
+      >
+        Add to batch
       </button>
     </section>
   );

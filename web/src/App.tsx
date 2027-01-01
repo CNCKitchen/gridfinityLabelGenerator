@@ -52,9 +52,7 @@ export function App() {
       <SiteHeader />
       <main className="wrap">
         <div className="page-head">
-          <h1>
-            Gridfinity label generator <span className="tag">Beta</span>
-          </h1>
+          <h1>Gridfinity label generator</h1>
           <p>
             Two-colour labels that snap into the{" "}
             <a

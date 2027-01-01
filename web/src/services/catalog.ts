@@ -1,4 +1,3 @@
-import { zipSync } from "fflate";
 import txSvg from "../assets/torx.svg?raw";
 import washerSvg from "../assets/washer.svg?raw";
 import washerLargeSvg from "../assets/washer_large.svg?raw";
@@ -7,8 +6,7 @@ import trpLowHeadSvg from "../assets/TRP_lowHeadScrew.svg?raw";
 import insertSvg from "../assets/insert.svg?raw";
 import nutSvg from "../assets/nut.svg?raw";
 import nylockSvg from "../assets/nylock.svg?raw";
-import type { IconKey, LabelInput, PredefinedLabel } from "../types/label";
-import { generateLabelStl } from "./labelGenerator";
+import type { IconKey, PredefinedLabel } from "../types/label";
 
 const ICON_SVGS: Record<IconKey, string> = {
   tx: txSvg,
@@ -20,23 +18,9 @@ const ICON_SVGS: Record<IconKey, string> = {
   nylock: nylockSvg,
 };
 
-const ICON_VIEWBOXES: Partial<Record<IconKey, string>> = {
-  tx:      "541 127 112 112",
-  washer:       "38 280 112 112",
-  washer_large:  "48 421 112 112",
-  insert:  "537 346 75 98",
-  nut:     "307 549 137 120",
-  nylock:  "477 549 137 120",
-};
-
 // Maps line2 text values to a TRP screw-profile SVG for the "Use image for line 2" option.
 const LINE2_SVG_MAP: Record<string, string> = {
   Screw: trpLowHeadSvg,
-};
-
-// Matching viewBox crops for each entry in LINE2_SVG_MAP (A4-canvas SVGs).
-const LINE2_VIEWBOX_MAP: Record<string, string> = {
-  Screw: "28 1042 93 32",
 };
 
 const PREDEFINED_DATA: Array<Omit<PredefinedLabel, "iconSvg">> = [
@@ -175,36 +159,11 @@ const PREDEFINED_DATA: Array<Omit<PredefinedLabel, "iconSvg">> = [
   { id: "m8-large-washer", title: "M8 Large Washer", line1: "M8", line2: "Large Washer", icon: "washer_large", category: "fasteners", size: "M8" },
 ];
 
-function slugify(value: string): string {
-  return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") || "label";
-}
 
-export async function fetchPredefined(): Promise<PredefinedLabel[]> {
+export function getPredefinedLabels(): PredefinedLabel[] {
   return PREDEFINED_DATA.map((p) => ({
     ...p,
     iconSvg: ICON_SVGS[p.icon],
-    iconViewBox: ICON_VIEWBOXES[p.icon],
     line2Svg: LINE2_SVG_MAP[p.line2],
-    line2ViewBox: LINE2_VIEWBOX_MAP[p.line2],
   }));
-}
-
-export async function downloadSingle(label: LabelInput): Promise<Blob> {
-  const stl = await generateLabelStl(label);
-  return new Blob([stl], { type: "model/stl" });
-}
-
-export async function downloadBatch(labels: LabelInput[]): Promise<{ blob: Blob; isZip: boolean }> {
-  if (labels.length === 1) {
-    return { blob: await downloadSingle(labels[0]), isZip: false };
-  }
-
-  const files: Record<string, Uint8Array> = {};
-  for (const label of labels) {
-    const stl = await generateLabelStl(label);
-    files[slugify(label.title) + ".stl"] = new Uint8Array(stl);
-  }
-  const zipped = zipSync(files, { level: 9 });
-  const zipBuf = zipped.buffer.slice(zipped.byteOffset, zipped.byteOffset + zipped.byteLength) as ArrayBuffer;
-  return { blob: new Blob([zipBuf], { type: "application/zip" }), isZip: true };
 }

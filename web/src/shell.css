@@ -1,0 +1,227 @@
+/* The page around the generator on GitHub Pages. On cnckitchen.com the site itself is that page,
+   with the same tokens (src/styles/global.css there), and none of this is loaded. */
+
+:root {
+  --paper: #f8fafb;
+  --card: #fff;
+  --ink: #16222c;
+  --steel: #5a6773;
+  --line: #d9dfe4;
+  --accent: #0469b0;
+  --accent-dark: #035089;
+  --accent-tint: #e9f2f9;
+  --font-display: "Archivo Variable", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --radius: 2px;
+  color-scheme: light;
+}
+
+html {
+  scroll-behavior: smooth;
+  scrollbar-gutter: stable;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+a {
+  color: var(--accent-dark);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  color: var(--accent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+h1,
+h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.wrap {
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+}
+
+/* Site header */
+
+.site-header {
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+}
+
+.header-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding-block: 0.9rem;
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 750;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.logo img {
+  margin-right: 0.55rem;
+}
+
+.logo-word {
+  color: var(--accent);
+}
+
+.nav-list,
+.footer-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-list a {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.nav-list a:hover,
+.nav-list a[aria-current] {
+  color: var(--accent-dark);
+}
+
+.nav-list a.nav-external {
+  color: var(--accent-dark);
+  font-weight: 600;
+}
+
+.page-head {
+  padding-block: 2.25rem 1.5rem;
+}
+
+.page-head h1 {
+  font-size: clamp(1.9rem, 4vw, 2.6rem);
+}
+
+.page-head p {
+  margin-top: 0.5rem;
+  color: var(--steel);
+}
+
+/* Store band and footer */
+
+.store-band {
+  margin-top: 5rem;
+  border-block: 1px solid var(--line);
+  background: var(--accent-tint);
+}
+
+.store-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  padding-block: 2rem;
+}
+
+.store-inner p {
+  margin-top: 0.4rem;
+  color: var(--steel);
+}
+
+.site-footer {
+  background: var(--card);
+}
+
+.footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
+  padding-block: 1.75rem;
+  font-size: 0.95rem;
+}
+
+.footer-list a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.footer-list a:hover {
+  color: var(--accent-dark);
+}
+
+.store-link {
+  padding: 0.7rem 1.3rem;
+  border-radius: var(--radius);
+  background: var(--accent-dark);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.store-link:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+.store-inner h2 {
+  font-size: 1.6rem;
+}
+
+@media (max-width: 36rem) {
+  .page-head {
+    padding-block: 1.5rem 1rem;
+  }
+
+  .nav-list {
+    gap: 0.4rem 1rem;
+  }
+}

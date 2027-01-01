@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { ImageAsset } from "../types/label";
 
 /** Data URL of an icon cropped to its drawing. */
@@ -11,40 +12,33 @@ function thumbnail({ svg, viewBox }: ImageAsset): string {
 
 interface IconGalleryProps {
   title: string;
+  /** Shown next to the title. */
+  aside?: ReactNode;
   images: ImageAsset[];
   selected: string[];
   onPick: (image: ImageAsset) => void;
   onRemove?: (image: ImageAsset) => void;
-  /** Shown before the images. */
-  children?: React.ReactNode;
+  /** Cells before the images. */
+  children?: ReactNode;
 }
 
-export function IconGallery({ title, images, selected, onPick, onRemove, children }: IconGalleryProps) {
+export function IconGallery({ title, aside, images, selected, onPick, onRemove, children }: IconGalleryProps) {
   return (
-    <div className="symbol-group" role="group" aria-label={title}>
-      <span className="options-heading">{title}</span>
-      <div className="symbol-picker">
+    <div role="group" aria-label={title}>
+      <div className="chart-head">
+        <h3>{title}</h3>
+        {aside}
+      </div>
+      <div className="chart">
         {children}
         {images.map((image) => (
-          <div key={image.id} className="symbol-cell">
-            <button
-              type="button"
-              className={`symbol-item${selected.includes(image.name) ? " selected" : ""}`}
-              aria-pressed={selected.includes(image.name)}
-              onClick={() => onPick(image)}
-              title={image.name}
-            >
-              <img src={thumbnail(image)} alt="" width="40" height="40" />
-              <span>{image.name}</span>
+          <div key={image.id} className="chart-cell">
+            <button type="button" aria-pressed={selected.includes(image.name)} onClick={() => onPick(image)}>
+              <img src={thumbnail(image)} alt="" />
+              <span>{image.name.replace(/ Shank$/, "")}</span>
             </button>
             {onRemove ? (
-              <button
-                type="button"
-                className="symbol-remove"
-                onClick={() => onRemove(image)}
-                aria-label={`Delete ${image.name}`}
-                title="Delete from this browser"
-              >
+              <button type="button" className="chart-remove" onClick={() => onRemove(image)} aria-label={`Delete ${image.name}`} title="Delete">
                 ×
               </button>
             ) : null}

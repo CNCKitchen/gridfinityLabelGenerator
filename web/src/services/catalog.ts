@@ -160,7 +160,7 @@ const PREDEFINED_DATA: Array<Omit<PredefinedLabel, "iconSvg">> = [
 ];
 
 
-export async function fetchPredefined(): Promise<PredefinedLabel[]> {
+export function getPredefinedLabels(): PredefinedLabel[] {
   return PREDEFINED_DATA.map((p) => ({
     ...p,
     iconSvg: ICON_SVGS[p.icon],

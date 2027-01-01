@@ -90,7 +90,7 @@ function layoutLine(parts: (string | Pick<ImageAsset, "svg">)[], warnings: Set<s
   for (const part of parts) {
     if (typeof part === "string") {
       const missing = missingGlyphs(part);
-      if (missing.length) warnings.add(`The label font has no ${missing.join(" ")} — it will print as “?”.`);
+      if (missing.length) warnings.add(`The label font has no ${missing.join(" ")} and will print “?” instead.`);
       const run = layoutText(part);
       text.push(...transformPolys(run.polys, 1, 1, x, 0));
       x += run.advance;

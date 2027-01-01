@@ -1,155 +1,40 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import type { LabelCategory, PredefinedLabel } from "../types/label";
-import txSvg from "../assets/torx.svg?raw";
-import trpLowHeadSvg from "../assets/TRP_lowHeadScrew.svg?raw";
+import { LabelPreview } from "./LabelPreview";
 
-// Fixed M3x10 Screw used as the live preview fixture for the predefined panel
-const M3_PREVIEW_BASE: PredefinedLabel = {
-  id: "preview-m3x10",
-  title: "M3x10 Screw",
-  line1: "M3x10",
-  line2: "Screw",
-  iconSvg: txSvg,
-  line2Svg: trpLowHeadSvg,
-  category: "fasteners",
-  size: "M3",
-  icon: "tx",
-  wrenchSize: "TX10",
-};
+const CATEGORIES: { id: LabelCategory; title: string }[] = [
+  { id: "fasteners", title: "Screws, nuts and washers" },
+  { id: "inserts", title: "Heat-set inserts" },
+];
 
-const CATEGORY_LABELS: Record<LabelCategory, string> = {
-  fasteners: "Fasteners",
-  inserts: "Inserts",
-};
-
-type CheckState = "all" | "none" | "some";
-
-function IndeterminateCheckbox({
-  checked,
-  indeterminate,
-  onChange,
-}: {
-  checked: boolean;
-  indeterminate: boolean;
-  onChange: () => void;
-}) {
-  return (
-    <input
-      type="checkbox"
-      ref={(el) => { if (el) el.indeterminate = indeterminate; }}
-      checked={checked}
-      onChange={onChange}
-    />
-  );
+/** "M3x10 Screw" → "x10", "M3 Hex Nut" → "Hex Nut": the row already names the size. */
+function shortTitle(label: PredefinedLabel): string {
+  return label.title.slice(label.size.length).replace(/ (Screw|Insert)$/, "").trim();
 }
 
 interface PredefinedSelectorProps {
   labels: PredefinedLabel[];
   onGenerate: (selected: PredefinedLabel[]) => Promise<void>;
   onAddToBatch: (selected: PredefinedLabel[]) => void;
-  onPreviewChange?: (label: PredefinedLabel) => void;
-  isActive?: boolean;
-  onActivate?: () => void;
 }
 
-export function PredefinedSelector({ labels, onGenerate, onAddToBatch, onPreviewChange, isActive, onActivate }: PredefinedSelectorProps) {
-  const [selected, setSelected] = useState<Record<string, boolean>>({});
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [loading, setLoading] = useState(false);
+export function PredefinedSelector({ labels, onGenerate, onAddToBatch }: PredefinedSelectorProps) {
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [shownId, setShownId] = useState("m3x10-socket");
   const [useWrenchSize, setUseWrenchSize] = useState(false);
   const [useImageLine2, setUseImageLine2] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  // Fire a preview (with the M3 fixture) only when the user actually changes a
-  // checkbox option — never on mount, so the custom form's preview wins on page
-  // load. Compare against the previous values instead of a first-render ref,
-  // which React StrictMode's effect double-invoke defeats.
-  const prevOptions = useRef({ wrench: useWrenchSize, img: useImageLine2 });
-  useEffect(() => {
-    const changed = prevOptions.current.wrench !== useWrenchSize || prevOptions.current.img !== useImageLine2;
-    prevOptions.current = { wrench: useWrenchSize, img: useImageLine2 };
-    if (!changed) return;
-    if (!onPreviewChange) return;
-    onPreviewChange(applyOptions(M3_PREVIEW_BASE));
-  }, [useWrenchSize, useImageLine2, onPreviewChange]);
-
-  const anyHasWrenchSize = useMemo(() => labels.some((l) => l.wrenchSize), [labels]);
-  const anyHasLine2Svg = useMemo(() => labels.some((l) => l.line2Svg), [labels]);
-
-  // Build 2-level grouping: category → size/group → items
-  // For inserts, collapse M2/M3/etc. into "Metric Inserts" / "Imperial Inserts"
-  function getSizeKey(label: PredefinedLabel): string {
-    if (label.category === "inserts") {
-      return label.size.startsWith("M") ? "Metric Inserts" : "Imperial Inserts";
-    }
-    return label.size;
-  }
-
+  // category → size → labels, in catalog order
   const grouped = useMemo(() => {
     const map = new Map<LabelCategory, Map<string, PredefinedLabel[]>>();
     for (const label of labels) {
-      if (!map.has(label.category)) map.set(label.category, new Map());
-      const sizeMap = map.get(label.category)!;
-      const key = getSizeKey(label);
-      if (!sizeMap.has(key)) sizeMap.set(key, []);
-      sizeMap.get(key)!.push(label);
+      const sizes = map.get(label.category) ?? new Map<string, PredefinedLabel[]>();
+      map.set(label.category, sizes);
+      sizes.set(label.size, [...(sizes.get(label.size) ?? []), label]);
     }
     return map;
   }, [labels]);
-
-  const selectedItems = useMemo(
-    () => labels.filter((item) => selected[item.id ?? ""]),
-    [labels, selected]
-  );
-
-  function getCheckState(ids: string[]): CheckState {
-    const count = ids.filter((id) => selected[id]).length;
-    if (count === ids.length) return "all";
-    if (count === 0) return "none";
-    return "some";
-  }
-
-  function idsForCategory(category: LabelCategory): string[] {
-    const sizeMap = grouped.get(category);
-    if (!sizeMap) return [];
-    return Array.from(sizeMap.values()).flat().map((i) => i.id ?? "");
-  }
-
-  function idsForSize(category: LabelCategory, size: string): string[] {
-    return (grouped.get(category)?.get(size) ?? []).map((i) => i.id ?? "");
-  }
-
-  function setIds(ids: string[], value: boolean) {
-    setSelected((cur) => {
-      const next = { ...cur };
-      for (const id of ids) next[id] = value;
-      return next;
-    });
-  }
-
-  function toggleCategory(category: LabelCategory) {
-    const ids = idsForCategory(category);
-    setIds(ids, getCheckState(ids) !== "all");
-  }
-
-  function toggleSize(category: LabelCategory, size: string) {
-    const ids = idsForSize(category, size);
-    setIds(ids, getCheckState(ids) !== "all");
-  }
-
-  function toggleItem(id: string) {
-    setSelected((cur) => ({ ...cur, [id]: !cur[id] }));
-  }
-
-  function toggleExpanded(key: string) {
-    setExpanded((cur) => ({ ...cur, [key]: !cur[key] }));
-  }
-
-  const handleFocusEnter = (e: React.FocusEvent<HTMLElement>) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
-      if (!onPreviewChange) return;
-      onPreviewChange(applyOptions(M3_PREVIEW_BASE));
-    }
-  };
 
   const applyOptions = (item: PredefinedLabel): PredefinedLabel => ({
     ...item,
@@ -157,129 +42,102 @@ export function PredefinedSelector({ labels, onGenerate, onAddToBatch, onPreview
     line2Svg: useImageLine2 ? item.line2Svg : undefined,
   });
 
-  const runGenerate = async () => {
+  const shown = labels.find((l) => l.id === shownId) ?? labels[0];
+  const preview = useMemo(() => shown && applyOptions(shown), [shown, useWrenchSize, useImageLine2]);
+  const selectedLabels = labels.filter((l) => selected.has(l.id!));
+  const count = selectedLabels.length;
+
+  const toggle = (items: PredefinedLabel[], on: boolean) => {
+    const next = new Set(selected);
+    for (const { id } of items) on ? next.add(id!) : next.delete(id!);
+    setSelected(next);
+    if (on) setShownId(items[0].id!);
+  };
+
+  const download = async () => {
     setLoading(true);
     try {
-      await onGenerate(selectedItems.map(applyOptions));
+      await onGenerate(selectedLabels.map(applyOptions));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <section className={`panel${isActive ? " panel-active" : ""}`} onFocus={handleFocusEnter} onPointerDown={() => onActivate?.()}>
-      <h2><a href="https://geni.us/CNCStoreLabelGen" target="_blank" rel="noopener noreferrer" className="store-link">CNCKitchen.STORE Labels</a></h2>
-      <p className="panel-subtitle">Pre-defined labels for CNC Kitchen Fasteners &amp; Inserts</p>
-      <div className="tree">
-        {Array.from(grouped.entries()).map(([category, sizeMap]) => {
-          const catIds = idsForCategory(category);
-          const catState = getCheckState(catIds);
-          const catExpanded = expanded[category] ?? false;
+    <>
+      <section className="stage">
+        {preview ? <LabelPreview label={preview} /> : null}
+        <div className="stage-bar">
+          <p className="stage-count">{count === 0 ? "No labels selected" : `${count} ${count === 1 ? "label" : "labels"} selected`}</p>
+          <div className="actions">
+            <button type="button" className="btn btn-ghost" disabled={count === 0} onClick={() => onAddToBatch(selectedLabels.map(applyOptions))}>
+              Add to print sheet
+            </button>
+            <button type="button" className="btn btn-solid" disabled={loading || count === 0} onClick={download}>
+              {count > 1 ? `Download ${count} STLs` : "Download STL"}
+            </button>
+          </div>
+        </div>
+      </section>
 
-          return (
-            <div key={category} className="tree-group">
-              {/* Category row */}
-              <div className="tree-node tree-level-0">
-                <button
-                  className={`tree-toggle${catExpanded ? " expanded" : ""}`}
-                  onClick={() => toggleExpanded(category)}
-                  aria-label={catExpanded ? "Collapse" : "Expand"}
-                >▶</button>
-                <IndeterminateCheckbox
-                  checked={catState === "all"}
-                  indeterminate={catState === "some"}
-                  onChange={() => toggleCategory(category)}
-                />
-                <span className="tree-label">{CATEGORY_LABELS[category]}</span>
-                <span className="tree-count">{catIds.length}</span>
-              </div>
-
-              {catExpanded && (
-                <div className="tree-children">
-                  {Array.from(sizeMap.entries()).map(([size, items]) => {
-                    const sizeKey = `${category}::${size}`;
-                    const sizeIds = items.map((i) => i.id ?? "");
-                    const sizeState = getCheckState(sizeIds);
-                    const sizeExpanded = expanded[sizeKey] ?? false;
-
-                    return (
-                      <div key={sizeKey}>
-                        {/* Size row */}
-                        <div className="tree-node tree-level-1">
-                          <button
-                            className={`tree-toggle${sizeExpanded ? " expanded" : ""}`}
-                            onClick={() => toggleExpanded(sizeKey)}
-                            aria-label={sizeExpanded ? "Collapse" : "Expand"}
-                          >▶</button>
-                          <IndeterminateCheckbox
-                            checked={sizeState === "all"}
-                            indeterminate={sizeState === "some"}
-                            onChange={() => toggleSize(category, size)}
-                          />
-                          <span className="tree-label">{size}</span>
-                          <span className="tree-count">{items.length}</span>
-                        </div>
-
-                        {sizeExpanded && (
-                          <div className="tree-children">
-                            {items.map((label) => (
-                              <div key={label.id} className="tree-node tree-level-2">
-                                <input
-                                  type="checkbox"
-                                  checked={Boolean(selected[label.id ?? ""])}
-                                  onChange={() => toggleItem(label.id ?? "")}
-                                />
-                                <span className="tree-label">{label.title}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          );
-        })}
+      <div className="catalog-options">
+        <label className="check">
+          <input type="checkbox" checked={useWrenchSize} onChange={(e) => setUseWrenchSize(e.target.checked)} />
+          Show the Torx size instead of the symbol
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={useImageLine2} onChange={(e) => setUseImageLine2(e.target.checked)} />
+          Draw the screw instead of writing “Screw”
+        </label>
       </div>
-      <span className="options-heading">Export Settings</span>
-      {anyHasWrenchSize && (
-        <label className="list-item">
-          <input
-            type="checkbox"
-            checked={useWrenchSize}
-            onChange={() => setUseWrenchSize((v) => !v)}
-          />
-          <span>Use wrench size as icon</span>
-        </label>
-      )}
-      {anyHasLine2Svg && (
-        <label className="list-item">
-          <input
-            type="checkbox"
-            checked={useImageLine2}
-            onChange={() => setUseImageLine2((v) => !v)}
-          />
-          <span>Use image for line 2</span>
-        </label>
-      )}
-      <button disabled={loading || selectedItems.length === 0} onClick={runGenerate}>
-        {loading
-          ? "Generating..."
-          : selectedItems.length === 0
-            ? "Download STL"
-            : selectedItems.length === 1
-              ? "Download STL"
-              : `Download ZIP (${selectedItems.length})`}
-      </button>
-      <button
-        className="secondary"
-        disabled={selectedItems.length === 0}
-        onClick={() => onAddToBatch(selectedItems.map(applyOptions))}
-      >
-        Add to batch
-      </button>
-    </section>
+
+      {CATEGORIES.map(({ id, title }) => {
+        const sizes = grouped.get(id);
+        if (!sizes) return null;
+        const all = [...sizes.values()].flat();
+        const allOn = all.every((l) => selected.has(l.id!));
+        return (
+          <section key={id} className="catalog" aria-label={title}>
+            <div className="chart-head">
+              <h3>{title}</h3>
+              <button type="button" className="text-button" onClick={() => toggle(all, !allOn)}>
+                {allOn ? "Clear" : `Select all ${all.length}`}
+              </button>
+            </div>
+            {[...sizes].map(([size, items]) => {
+              const on = items.filter((l) => selected.has(l.id!)).length;
+              return (
+                <div key={size} className="catalog-row" role="group" aria-label={size}>
+                  <label className="check catalog-size">
+                    <input
+                      type="checkbox"
+                      checked={on === items.length}
+                      ref={(el) => {
+                        if (el) el.indeterminate = on > 0 && on < items.length;
+                      }}
+                      onChange={() => toggle(items, on < items.length)}
+                    />
+                    {size}
+                  </label>
+                  <div className="catalog-items">
+                    {items.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-pressed={selected.has(item.id!)}
+                        aria-label={item.title}
+                        onClick={() => toggle([item], !selected.has(item.id!))}
+                      >
+                        {shortTitle(item)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+        );
+      })}
+    </>
   );
 }

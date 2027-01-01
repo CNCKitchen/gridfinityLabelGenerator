@@ -43,7 +43,7 @@ export const CLIPART_IMAGES: ImageAsset[] = [
   { id: "lockwasher",   name: "Lock Washer", svg: lockwasherSvg,  viewBox: "38 564 111 111" },
   { id: "hex_bolt",     name: "Hex Bolt",    svg: hexBoltSvg,     viewBox: "0 0 134 117" },
   { id: "nut",          name: "Nut",         svg: nutSvg,         viewBox: "307 549 137 120" },
-  { id: "square_nut",   name: "Square nut",  svg: squareNutSvg,   viewBox: "-11 -11 130 130" },
+  { id: "square_nut",   name: "Square Nut",  svg: squareNutSvg,   viewBox: "-11 -11 130 130" },
   { id: "nylock",       name: "Nylock",      svg: nylockSvg,      viewBox: "477 549 137 120" },
   { id: "wingnut",      name: "Wingnut",     svg: wingnutSvg,     viewBox: "16 16 168 102" },
   { id: "phillips",     name: "Phillips",    svg: phillipsSvg,    viewBox: "81 51 112 112" },

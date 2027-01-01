@@ -24,8 +24,8 @@ Your own SVG icons can be imported. Outlines are converted to solid shapes, whit
 ### Predefined labels
 Select from a curated catalogue of CNC Kitchen fasteners and inserts. Exporting one label gives an `.stl`; exporting multiple gives a `.zip` with one file per label.
 
-### Batch
-Collect custom and predefined labels with "Add to batch", set the number of copies and your print bed, and download them arranged on as few plates as needed. The batch can also be exported as separate STL or PNG files.
+### Print sheet
+Collect custom and predefined labels with "Add to print sheet", set the number of copies and your print bed, and download them arranged on as few plates as needed. The sheet can also be exported as separate STL or PNG files.
 
 **Predefined categories:**
 

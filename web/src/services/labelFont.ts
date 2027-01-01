@@ -1,4 +1,5 @@
 import { ShapePath } from "three";
+import { assetUrl } from "./host";
 import { polysBounds, shapeToPoly, transformPolys, type Bounds, type Poly } from "./polys";
 
 // Tighter letter spacing: each glyph's horizontal advance is reduced by this
@@ -23,7 +24,7 @@ let loading: Promise<void> | null = null;
 const glyphPolys = new Map<string, Poly[]>();
 
 async function fetchTypeface(file: string): Promise<Typeface> {
-  const resp = await fetch(`${import.meta.env.BASE_URL}${file}`);
+  const resp = await fetch(assetUrl(file));
   if (!resp.ok) throw new Error("Failed to load the label font");
   return resp.json();
 }

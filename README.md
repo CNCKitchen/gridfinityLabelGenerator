@@ -77,6 +77,18 @@ npm run build
 
 Output goes to `web/dist/`. The `base: "./"` setting in `vite.config.ts` ensures assets use relative paths, so the build works on GitHub Pages and any subdirectory host.
 
+The build has two parts:
+
+- `dist/` is the standalone page on GitHub Pages: the generator (`src/Generator.tsx`) with a header and footer around it (`src/App.tsx`, `src/shell.css`)
+- `dist/embed/` is the generator alone, for use inside another page. [cnckitchen.com](https://www.cnckitchen.com) loads `app.js` and `app.css` from there, so these two names must not change
+
+```js
+import { mount } from "/path/to/embed/app.js";
+const unmount = mount(element, { base: "/path/to/embed/", remember: false });
+```
+
+With `remember: true` the print sheet and imported icons are kept in `localStorage`. The embedded generator takes its colours and fonts from CSS variables of the page (see the top of `src/shell.css`).
+
 ## License
 
 This project is licensed under the [MIT License](LICENSE).

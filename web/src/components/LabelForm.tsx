@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LabelFormat } from "../services/export";
+import { isPersistent } from "../services/host";
 import { iconNameFromFile, loadCustomIcons, saveCustomIcons } from "../services/iconStore";
 import { CLIPART_IMAGES, resolveImage, SCREW_IMAGES, SHANK_IMAGES } from "../services/imageRegistry";
 import { DEFAULT_TEXT_FORMAT, labelWidthMm } from "../services/labelLayout";
@@ -258,7 +259,7 @@ export function LabelForm({ onGenerate, onAddToBatch }: LabelFormProps) {
             <button type="button" className="text-button" onClick={() => fileRef.current?.click()}>
               Import your own SVG icons
             </button>
-            <span className="hint">They stay in this browser.</span>
+            <span className="hint">{isPersistent() ? "They stay in this browser." : "They stay until you reload the page."}</span>
           </p>
           <input ref={fileRef} type="file" accept=".svg,image/svg+xml" multiple hidden onChange={handleImport} />
           {importError ? <p className="error">{importError}</p> : null}

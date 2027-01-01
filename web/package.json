@@ -8,7 +8,7 @@
     "predev": "node scripts/write-build-info.mjs",
     "dev": "vite",
     "prebuild": "node scripts/write-build-info.mjs",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && vite build --config vite.embed.config.ts",
     "preview": "vite preview"
   },
   "dependencies": {

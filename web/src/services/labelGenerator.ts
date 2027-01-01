@@ -2,6 +2,7 @@ import { Box3, BufferGeometry, ExtrudeGeometry, Group, Mesh, MeshNormalMaterial 
 import { STLExporter } from "three/examples/jsm/exporters/STLExporter.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import type { LabelInput } from "../types/label";
+import { assetUrl } from "./host";
 import { composeLabel, labelWidthMm } from "./labelLayout";
 import type { Placement } from "./platePacking";
 import { polyToShape } from "./polys";
@@ -15,7 +16,7 @@ let loading: Promise<BufferGeometry> | null = null;
 
 function loadBase(): Promise<BufferGeometry> {
   loading ??= (async () => {
-    const resp = await fetch(`${import.meta.env.BASE_URL}GridfinityBinLabel.stl`);
+    const resp = await fetch(assetUrl("GridfinityBinLabel.stl"));
     if (!resp.ok) throw new Error("Failed to load label assets");
     return new STLLoader().parse(await resp.arrayBuffer());
   })().catch((err) => {

@@ -48,7 +48,7 @@ export function SiteFooter() {
             <h2>Quality parts, properly sourced</h2>
             <p>Heat-set inserts, fasteners and installation tools for 3D printed parts.</p>
           </div>
-          <a className="btn btn-solid" href="https://geni.us/CNCStoreLabelGen" target="_blank" rel="noopener noreferrer">
+          <a className="store-link" href="https://geni.us/CNCStoreLabelGen" target="_blank" rel="noopener noreferrer">
             Visit the store
           </a>
         </div>
